@@ -10,6 +10,7 @@ import { octantOf } from './octant.js';
 import { wakeCat, wakeSepNm, wakeDepartureSepSec, WAKE_LABEL } from './wake.js';
 import { neighborTraffic, onOurFinal } from './neighbors.js';
 import { ownVerdict, regionKey } from './ownership.js';
+import { parAssess } from './parallels.js';
 
 export const PHASES = ['GROUND', 'DEPARTURE', 'ENROUTE', 'ARRIVAL', 'APPROACH', 'FINAL'];
 
@@ -264,6 +265,7 @@ export function allocateRunways(airport, wx, observed = null, observedDep = null
 // climb-out tagged after it stops looking like one; the stateless tracker
 // passes neither. `opts.own` is the learned airspace (engine/ownership.js) and
 // `opts.ownOn` whether it has earned the right to leave flights out.
+// `opts.par` is the learned parallel-runway chooser (engine/parallels.js).
 export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = () => 0, depPlanner = null, opts = {}) {
   const arrRwys = runways.filter((r) => r.role.includes('ARR'));
   const fieldElev = airport.elevFt;
@@ -348,6 +350,19 @@ export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = 
     return angleDiff(a.track, r.activeHdg) * 0.05 + cross - prior * 1.2;
   };
 
+  // Between parallel runways geometry is close to a coin flip at lock range, so
+  // the learned chooser (engine/parallels.js) may move the flight to the other
+  // parallel — once it is ahead of the geometric pick on live landings in that
+  // direction (opts.par from the 24/7 tracker). a.par keeps both calls so the
+  // trackers can score them.
+  const chooseParallel = (a, field) => {
+    if (!opts.par || !a[field]) return;
+    const pa = parAssess(opts.par, airport, a[field], a);
+    if (!pa) return;
+    a.par = pa;
+    if (pa.on) a[field] = pa.pick;
+  };
+
   inbound.forEach((a, i) => {
     a.seq = i + 1;
     a.runway = arrRwys.length
@@ -355,13 +370,16 @@ export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = 
           ? [...arrRwys].sort((r1, r2) => runwayScore(a, r1) - runwayScore(a, r2))[0].activeEnd
           : arrRwys[i % arrRwys.length].activeEnd)
       : null;
+    if (a.phase === 'FINAL' || a.phase === 'APPROACH') chooseParallel(a, 'runway');
   });
 
   // Flights left out on the learned airspace still get the runway they'd fly,
   // so the trackers can lock them and learn where they really land.
   if (arrRwys.length) {
     for (const a of annotated) {
-      if (a.lockPhase) a.lockRunway = [...arrRwys].sort((r1, r2) => runwayScore(a, r1) - runwayScore(a, r2))[0].activeEnd;
+      if (!a.lockPhase) continue;
+      a.lockRunway = [...arrRwys].sort((r1, r2) => runwayScore(a, r1) - runwayScore(a, r2))[0].activeEnd;
+      chooseParallel(a, 'lockRunway');
     }
   }
 

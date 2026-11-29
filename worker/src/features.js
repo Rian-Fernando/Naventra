@@ -62,7 +62,7 @@ function localHour(tz, d) {
 
 // The full lock-time feature vector for one committed arrival.
 export function lockFeatures(ac, airport, ctx) {
-  const { wx, rwys, arrEnds, depEnds, inbound, sector, arrRate1h, predRunway, predEtaTs } = ctx;
+  const { wx, rwys, arrEnds, depEnds, inbound, sector, arrRate1h, predRunway, predEtaTs, geoRunway, rwyBy } = ctx;
   const d = new Date();
 
   // Wind components relative to the runway the AI predicted.
@@ -82,6 +82,7 @@ export function lockFeatures(ac, airport, ctx) {
     agl_ft: ac.agl,
     gs_kt: Math.round(ac.gs),
     vs_fpm: Math.round(ac.vs),
+    trk: Math.round(ac.track),
     // --- airframe ---
     type: ac.type || null,
     wake: wakeCat(ac.type),
@@ -112,6 +113,9 @@ export function lockFeatures(ac, airport, ctx) {
     seq_rwy: ac.seqRwy ?? null,
     // --- the AI's plan being tested ---
     pred_runway: predRunway,
+    // the geometric pick, and which call was used (engine/parallels.js)
+    rwy_geo: geoRunway ?? predRunway,
+    rwy_by: rwyBy ?? 'geometry',
     pred_eta_ts: predEtaTs,
   };
 }

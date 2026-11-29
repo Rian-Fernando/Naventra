@@ -11,10 +11,11 @@
     "indexnow": "node scripts/indexnow.mjs",
     "test:feedex": "node scripts/test-feedex.mjs",
     "test:integrity": "node scripts/test-integrity.mjs",
-    "test": "node scripts/ci-regression.mjs && node scripts/test-feedex.mjs && node scripts/test-integrity.mjs && node scripts/test-tracker.mjs && node scripts/test-routes.mjs && node scripts/test-landings.mjs",
+    "test": "node scripts/ci-regression.mjs && node scripts/test-feedex.mjs && node scripts/test-integrity.mjs && node scripts/test-tracker.mjs && node scripts/test-routes.mjs && node scripts/test-landings.mjs && node scripts/test-parallels.mjs",
     "test:tracker": "node scripts/test-tracker.mjs",
     "test:routes": "node scripts/test-routes.mjs",
-    "test:landings": "node scripts/test-landings.mjs"
+    "test:landings": "node scripts/test-landings.mjs",
+    "test:parallels": "node scripts/test-parallels.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.0",

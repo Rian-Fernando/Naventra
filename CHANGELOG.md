@@ -6,6 +6,29 @@ All notable changes to Naventra are documented here. The format is based on
 
 ## [Unreleased]
 
+### Parallel runways: 31L or 31R?
+- Most of JFK's arrival-runway misses were the wrong one of two parallels (31L/31R,
+  04L/04R, 22L/22R). At lock, 12–16 nm out, the engine took the nearer extended
+  centreline; in north-west flow that meant 31L for nearly everything south-west of the
+  field, and most of those flights landed on 31R — right 64% of the time with both in use.
+- The graded landings show what separates them: height at lock (31L arrivals are held
+  about 1,000 ft lower), side and distance, and the airline (Delta landed on 31L 44% of
+  the time, JetBlue 3%).
+- New `src/engine/parallels.js`: per set of parallels, learned counts of where flights in
+  each part of the approach (side × distance × height) came down, plus each airline's
+  lean beyond what its position says. The tracker learns it from every graded landing,
+  starting from the graded history (`worker/data/parallel-seed.json`, regenerated with
+  `scripts/seed-parallels.mjs`).
+- It earns its place per direction: every lock records the learned and the geometric
+  pick, and the learned one is used only while it is ahead on live landings (`/api/health`
+  → `par`). A flight established on a final inside 8 nm keeps that runway.
+- Replayed in time order over the last 40 days: arrival runway 79.2% → 87.0%; with 31L
+  and 31R both active, 64% → 88%.
+- The aircraft card explains a learned call ("Runway 31R over 31L: 91% likely from its
+  position and height — learned from 2,201 landings in this direction"). Training rows
+  record the geometric pick (`rwy_geo`), which call was used (`rwy_by`) and the track at
+  lock (`trk`).
+
 ### Learned airspace: whose traffic is it?
 - On a downwind leg past JFK, a LaGuardia arrival looks like any other inbound, so it sat
   in JFK's sequence until it turned onto LaGuardia's final. Backtested on the tracker's

@@ -88,7 +88,7 @@ export default function Guide() {
 
         <h2>How the self-learning actually works</h2>
         <p>
-          "Self-learning" here means something specific and verifiable, not a buzzword. Three learned
+          "Self-learning" here means something specific and verifiable, not a buzzword. Four learned
           parameters are updated by <b>every real landing the system follows</b>:
         </p>
         <ol className="guide-steps">
@@ -99,6 +99,17 @@ export default function Guide() {
             habits — e.g. "traffic joining from the north-east at JFK almost always gets 22L" — and that
             learned probability is blended into the geometric runway score, so the next prediction leans the
             way reality has been leaning. Pure geometry from 16&nbsp;nm out can't see that; the data can.
+          </li>
+          <li>
+            <b>Which parallel runway — learned.</b> JFK lands on pairs of parallel runways; 31L and 31R are
+            1.1&nbsp;nm apart. From 12–16&nbsp;nm out the nearer centreline says little: in north-west flow the
+            engine called 31L for nearly everything south-west of the field, and most of those flights landed
+            on 31R. The graded landings show what does tell them apart — height (flights joining 31L are held
+            about 1,000&nbsp;ft lower), which side of the field and how far out they are, and the airline
+            (Delta, whose Terminal&nbsp;4 is on the 31L side, lands there far more often than JetBlue). So each
+            set of parallels learns where flights in each part of the approach really came down, and how each
+            airline leans. It takes over in a direction only while its picks beat the geometric ones on live
+            landings; replayed over Oct–Nov 2026, JFK's arrival-runway calls went from 79% to 87% right.
           </li>
           <li>
             <b>ETA bias — a running error correction.</b> Each landing compares the predicted touchdown time

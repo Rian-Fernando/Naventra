@@ -75,6 +75,7 @@ export function useAtcSystem() {
     seenOther: new Map(), // aircraft id → { of: neighbouring airport verdict, ts }
     depModel: null,  // the 24/7 tracker's learned departure experts (tracked hubs)
     own: null,       // the 24/7 tracker's learned airspace (engine/ownership.js)
+    par: null,       // the 24/7 tracker's parallel-runway chooser (engine/parallels.js)
   });
 
   const pushEvents = useCallback((evDecisions, evComms) => {
@@ -99,7 +100,7 @@ export function useAtcSystem() {
       else r.seenOther.delete(id);
     }
     const departedHome = (id) => now - (r.seenDep.get(id) ?? -Infinity) < 45 * 60000;
-    const engineOpts = { otherMemory, departedHome, own: r.own, ownOn: ownEnabled(r.own) };
+    const engineOpts = { otherMemory, departedHome, own: r.own, ownOn: ownEnabled(r.own), par: r.par };
     // Two passes: allocate from wind, read the config off aircraft actually on
     // final, then re-allocate to that observed configuration and re-annotate.
     const baseRwys = allocateRunways(ap, r.weather);
@@ -210,6 +211,7 @@ export function useAtcSystem() {
     r.depFlow = [];
     r.depModel = null;
     r.own = null;
+    r.par = null;
     r.seenDep = new Map();
     r.seenOther = new Map();
     setAircraft([]);
@@ -247,6 +249,7 @@ export function useAtcSystem() {
       const hub = payload.models?.[icao];
       if (hub?.rwy?.dep) r.depModel = hub.rwy.dep;
       if (hub?.rwy?.own?.cells) r.own = hub.rwy.own;
+      if (hub?.rwy?.par?.g) r.par = hub.rwy.par;
       // Seed the departure flow with the tracker's recent climb-outs so a fresh
       // console knows the departure runways before it has seen a takeoff itself.
       if (Array.isArray(hub?.depFlow)) {

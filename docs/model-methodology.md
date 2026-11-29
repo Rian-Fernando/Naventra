@@ -192,7 +192,59 @@ whether the flight would have been left out at any point, and the exclusion is o
 while that happened to fewer than 1 in 200 of at least 100 flights that landed here. It
 starts from nothing (no noisy history) and is reported in `/api/health` (`own`).
 
-## 8. Safeguards summary
+## 8. Which parallel runway — learned per direction
+
+The engine's arrival runway is geometric: the extended centreline an aircraft is nearest
+to, nudged by the per-octant priors. That settles the landing *direction* well, but most
+of JFK's remaining misses were the wrong one of two parallels (31L/31R, 04L/04R, 22L/22R —
+56% of all misses). At lock the flight is 12–16 nm out and still being vectored, and the
+nearer centreline says little: in north-west flow the engine called 31L for nearly
+everything south-west of the field, and most of those flights landed on 31R. With both
+31s in use it was right 64% of the time (graded landings, 20 Oct – 28 Nov 2026).
+
+What does separate them, in the same graded landings:
+
+- **height at lock** — flights joining 31L were held around 2,000 ft, those joining 31R
+  around 3,000 ft (the usual vertical split between two parallel approaches until each is
+  established): on the 31L side within 1.5 nm of the centre line, 45% of flights below
+  2,300 ft landed on 31L, against 6–7% of those at 2,300–3,300 ft;
+- **side and distance** — far out on the south-west side, 31L is the majority;
+- **airline** — Delta (Terminal 4 is on the 31L side) landed on 31L 44% of the time,
+  JetBlue 3%, British Airways under 1%.
+
+Recent landings on each runway, the hour, the wake category and the observed configuration
+added little or nothing once these were in. On the 9,712 parallel calls from 10 Nov, a
+gradient-boosted model given every feature (trained on the weeks before) was right 93.4% of
+the time and the simple counts below 92.1%, against 85.0% for geometry — so the counts,
+which anyone can read and which learn online, were kept.
+
+`src/engine/parallels.js` groups runway ends by landing direction (headings within 6°)
+and keeps, per group:
+
+1. counts of where flights landed for each part of the approach at lock — side of the
+   group's centre line (10 bands, ±0.2 nm to ±6 nm), height above the field (6 bands) and
+   distance still to fly (4 bands) — smoothed toward the group's overall split when a cell
+   is thin (2 pseudo-landings); counts halve past 400 per cell;
+2. each airline's lean: landings on each runway against the probability its position
+   gave, multiplied in as a ratio (2 pseudo-landings each side), halving past 600 landings.
+
+The call is the runway with the highest smoothed product, once the direction has 200
+landings. It is learned in the tracker from every graded landing whose runway was read off
+the track, from the context recorded at lock (so each call is judged on what was known
+then). Replayed through the history in time order — every call made only from landings that
+had already happened — arrival-runway accuracy over the last 40 days goes from 79.2% to
+87.0% (all directions and configurations), and with 31L and 31R both active from 64% to 88%.
+Every direction and every major airline improves.
+
+Safeguards: the tracker starts from the replayed history (`worker/data/parallel-seed.json`,
+`scripts/seed-parallels.mjs`) but not from its score. Every lock records the learned pick and
+the geometric pick; each landing scores both, and the learned pick is used in a direction
+only after 50 live calls and while it is ahead (halving past 1,000). A flight established on
+one runway's final inside 8 nm (within 12° and close to its centre line) keeps it. The state
+is in `/api/health` (`par`), and training rows record the geometric pick (`rwy_geo`), which
+call was used (`rwy_by`) and the track at lock (`trk`).
+
+## 9. Safeguards summary
 
 - Self-tests (`scripts/test_train.py`) run before every training in CI.
 - Strict row validation; only clean, sufficient rows train the model — and only landings
@@ -203,5 +255,7 @@ starts from nothing (no noisy history) and is reported in `/api/health` (`own`).
 - The live tracker hot-reloads the model and alerts by email if it goes stale.
 - The learned airspace only leaves flights out while its own running score allows it, and
   never stops following them.
+- The parallel-runway chooser only overrides the geometric pick in a direction while it
+  is ahead of it on live landings, and never for a flight established on a final.
 
 The model is **not** in the live control loop yet — by design, pending seasonal coverage.

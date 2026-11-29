@@ -74,7 +74,9 @@ that runs the **same** engine 24/7 so the score keeps improving with no browser 
 - **Weather Outlook** — pulls the live **TAF** and projects when the wind will flip the runways,
   plus a transparent disruption-risk estimate per forecast period.
 - **Arrival sequencing** — classifies each track by phase (enroute → arrival → approach → final
-  → ground), orders arrivals by ETA and distributes them across active parallel runways.
+  → ground), orders arrivals by ETA and distributes them across active parallel runways. Which
+  of two parallels a flight gets (31L or 31R) is learned from graded landings — its height,
+  side of the field and airline at lock — and used only where it beats geometry on live landings.
 - **Separation monitoring** — pairwise closest-point-of-approach with a 150 s lookahead against
   3 nm / 1,000 ft minima; VFR, rotorcraft and slow low-level traffic excluded like real STCA.
 - **Emergency detection** — squawk 7500 / 7600 / 7700 and ADS-B emergency flags surface as
