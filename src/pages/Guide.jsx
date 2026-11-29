@@ -88,7 +88,7 @@ export default function Guide() {
 
         <h2>How the self-learning actually works</h2>
         <p>
-          "Self-learning" here means something specific and verifiable, not a buzzword. Four learned
+          "Self-learning" here means something specific and verifiable, not a buzzword. Five learned
           parameters are updated by <b>every real landing the system follows</b>:
         </p>
         <ol className="guide-steps">
@@ -110,6 +110,17 @@ export default function Guide() {
             set of parallels learns where flights in each part of the approach really came down, and how each
             airline leans. It takes over in a direction only while its picks beat the geometric ones on live
             landings; replayed over Oct–Nov 2026, JFK's arrival-runway calls went from 79% to 87% right.
+          </li>
+          <li>
+            <b>Which way it lands — learned.</b> JFK often lands two ways at once: flights from the south
+            and south-west fly the curving approach to 13L (the "Canarsie" approach, which only lines up
+            with the runway a mile or two out), while flights from the north-east land on 22L. In those
+            periods geometry picked the right direction less than half the time. So the tracker reads which
+            directions are in use off the last 20 minutes of touchdowns and learns, for each part of the sky,
+            which way flights there landed while each was in use — 99% of those south-west of the field went
+            to 13L. It too takes over only while it beats geometry on live landings; replayed over
+            Oct–Nov 2026, the landing direction was right 99% of the time instead of 95%, and together with
+            the parallel chooser JFK's arrival-runway calls went from 80% to 92%.
           </li>
           <li>
             <b>ETA bias — a running error correction.</b> Each landing compares the predicted touchdown time

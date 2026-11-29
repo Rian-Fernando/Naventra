@@ -7,10 +7,11 @@
 import { distNm, bearingDeg, velocityNmS, toLocalNm, cpa, angleDiff, windComponents, fmtAlt } from '../lib/geo.js';
 import { airlineName } from '../data/airports.js';
 import { octantOf } from './octant.js';
-import { wakeCat, wakeSepNm, wakeDepartureSepSec, WAKE_LABEL } from './wake.js';
+import { wakeCat, wakeSepNm, wakeDepartureSepSec, WAKE_LABEL, isRotorcraft } from './wake.js';
 import { neighborTraffic, onOurFinal } from './neighbors.js';
 import { ownVerdict, regionKey } from './ownership.js';
 import { parAssess } from './parallels.js';
+import { dirAssess, directionsInUse } from './directions.js';
 
 export const PHASES = ['GROUND', 'DEPARTURE', 'ENROUTE', 'ARRIVAL', 'APPROACH', 'FINAL'];
 
@@ -265,7 +266,10 @@ export function allocateRunways(airport, wx, observed = null, observedDep = null
 // climb-out tagged after it stops looking like one; the stateless tracker
 // passes neither. `opts.own` is the learned airspace (engine/ownership.js) and
 // `opts.ownOn` whether it has earned the right to leave flights out.
-// `opts.par` is the learned parallel-runway chooser (engine/parallels.js).
+// `opts.par` is the learned parallel-runway chooser (engine/parallels.js);
+// `opts.dir` the learned landing-direction chooser (engine/directions.js), which
+// reads the directions in use off `opts.recent` (recent touchdowns, [{ rwy, ts }]
+// or [[rwy, ts]]) as of `opts.now`.
 export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = () => 0, depPlanner = null, opts = {}) {
   const arrRwys = runways.filter((r) => r.role.includes('ARR'));
   const fieldElev = airport.elevFt;
@@ -278,8 +282,9 @@ export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = 
     // Radial closure: positive when the track points at the field.
     const closing = ac.gs > 20 ? Math.cos((ac.track - brgTo) * (Math.PI / 180)) : 0;
 
-    // Rotorcraft use pads, not the arrival flow — never runway-sequenced.
-    const heli = ac.category === 'A7';
+    // Rotorcraft use pads, not the arrival flow — never runway-sequenced (known
+    // by type too: the feed often leaves the emitter category out).
+    const heli = isRotorcraft(ac.type, ac.category);
     // Another airport's traffic (LaGuardia's arrivals, Newark's departures…):
     // shown, separated and deconflicted, but never sequenced or counted here.
     const otherField = heli ? null : neighborTraffic(ac, airport, {
@@ -324,7 +329,7 @@ export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = 
       if (ownHint && opts.ownOn) { lockPhase = phase; phase = 'ENROUTE'; }
     }
     return {
-      ...ac, distNm: d, brgFromField, agl, phase, etaMin, closing, atField, otherField,
+      ...ac, distNm: d, brgFromField, agl, phase, etaMin, closing, atField, otherField, heli,
       ownRegion, ownHint, likelyOther: lockPhase ? ownHint : null, lockPhase, wake: wakeCat(ac.type, ac.category),
     };
   });
@@ -350,6 +355,34 @@ export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = 
     return angleDiff(a.track, r.activeHdg) * 0.05 + cross - prior * 1.2;
   };
 
+  // When the airport is landing two ways at once (JFK: 13L from the south-west,
+  // 22L from the north-east), the learned direction chooser (engine/directions.js)
+  // may send the flight the other way — once it is ahead of geometry on live
+  // landings. Not a flight already lined up on its runway close in. a.dirCall
+  // keeps both calls so the trackers can score them.
+  const inUse = opts.dir ? directionsInUse(airport, opts.recent, opts.now ?? Date.now()) : null;
+  const asStrip = (end) => {
+    const s = runways.find((r) => r.ends.includes(end));
+    return s ? { ...s, activeEnd: end, activeHdg: (s.trueHdg + (s.ends[1] === end ? 180 : 0)) % 360 } : null;
+  };
+  const establishedOn = (a, st) => {
+    if (!st || a.distNm > 8 || angleDiff(a.track, st.activeHdg) > 12) return false;
+    const p = toLocalNm(airport.lat, airport.lon, a.lat, a.lon);
+    const px = p.x - (st.offX || 0), py = p.y - (st.offY || 0);
+    const ux = Math.sin(st.activeHdg * Math.PI / 180), uy = Math.cos(st.activeHdg * Math.PI / 180);
+    return px * ux + py * uy < 0 && Math.abs(px * uy - py * ux) <= 0.3;
+  };
+  const chooseDirection = (a, field) => {
+    if (!inUse || !a[field] || establishedOn(a, asStrip(a[field]))) return;
+    const da = dirAssess(opts.dir, airport, a[field], a, inUse, (e) => {
+      const st = asStrip(e);
+      return st ? runwayScore(a, st) : Infinity;
+    });
+    if (!da) return;
+    a.dirCall = da;
+    if (da.on) a[field] = da.end;
+  };
+
   // Between parallel runways geometry is close to a coin flip at lock range, so
   // the learned chooser (engine/parallels.js) may move the flight to the other
   // parallel — once it is ahead of the geometric pick on live landings in that
@@ -370,7 +403,7 @@ export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = 
           ? [...arrRwys].sort((r1, r2) => runwayScore(a, r1) - runwayScore(a, r2))[0].activeEnd
           : arrRwys[i % arrRwys.length].activeEnd)
       : null;
-    if (a.phase === 'FINAL' || a.phase === 'APPROACH') chooseParallel(a, 'runway');
+    if (a.phase === 'FINAL' || a.phase === 'APPROACH') { chooseDirection(a, 'runway'); chooseParallel(a, 'runway'); }
   });
 
   // Flights left out on the learned airspace still get the runway they'd fly,
@@ -379,6 +412,7 @@ export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = 
     for (const a of annotated) {
       if (!a.lockPhase) continue;
       a.lockRunway = [...arrRwys].sort((r1, r2) => runwayScore(a, r1) - runwayScore(a, r2))[0].activeEnd;
+      chooseDirection(a, 'lockRunway');
       chooseParallel(a, 'lockRunway');
     }
   }
@@ -412,9 +446,9 @@ export function annotateAircraft(aircraft, airport, runways, gateMap, priorFn = 
   annotated
     .filter((a) => a.phase === 'DEPARTURE' || a.phase === 'GROUND')
     .forEach((a, i) => {
-      // On the ground somewhere else in range (Newark, Teterboro, Long Beach…):
-      // none of this airport's runways apply.
-      if (a.phase === 'GROUND' && !a.atField) { a.runway = null; return; }
+      // On the ground somewhere else in range (Newark, Teterboro, Long Beach…),
+      // or a helicopter: none of this airport's runways apply.
+      if ((a.phase === 'GROUND' && !a.atField) || a.heli) { a.runway = null; return; }
       // Climbing out: the runway it is visibly departing from, when it can be told.
       const flown = a.phase === 'DEPARTURE' ? departureEnd(a, airport) : null;
       if (flown) a.depFromField = true; // seen leaving one of this airport's runways
@@ -478,7 +512,7 @@ function isSeparationManaged(a) {
   // in terminal airspace is ADS-B-equipped) or duplicates of an ADS-B target.
   // They stay on the scope but aren't IFR-separation pairs.
   if (a.id?.[0] === '~') return false;
-  if (a.category === 'A7') return false; // rotorcraft
+  if (isRotorcraft(a.type, a.category)) return false;
   if (a.gs < 110 && (a.agl ?? a.altFt) < 3500) return false;
   return true;
 }

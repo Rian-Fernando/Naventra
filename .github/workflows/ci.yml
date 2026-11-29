@@ -34,6 +34,8 @@ jobs:
         run: node scripts/test-landings.mjs
       - name: Parallel-runway tests (learned chooser, its gate, worker learning)
         run: node scripts/test-parallels.mjs
+      - name: Landing-direction tests (learned chooser, rotorcraft by type, worker learning)
+        run: node scripts/test-directions.mjs
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"

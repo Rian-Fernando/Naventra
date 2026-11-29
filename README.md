@@ -75,8 +75,11 @@ that runs the **same** engine 24/7 so the score keeps improving with no browser 
   plus a transparent disruption-risk estimate per forecast period.
 - **Arrival sequencing** — classifies each track by phase (enroute → arrival → approach → final
   → ground), orders arrivals by ETA and distributes them across active parallel runways. Which
-  of two parallels a flight gets (31L or 31R) is learned from graded landings — its height,
-  side of the field and airline at lock — and used only where it beats geometry on live landings.
+  way a flight lands when the airport lands two ways at once (JFK: 13L from the south-west,
+  22L from the north-east) and which of two parallels it gets (31L or 31R) are learned from
+  graded landings — the directions in use from recent touchdowns; position, height and airline
+  at lock — and used only where they beat geometry on live landings. Helicopters (known by
+  type, not just emitter category) are never sequenced.
 - **Separation monitoring** — pairwise closest-point-of-approach with a 150 s lookahead against
   3 nm / 1,000 ft minima; VFR, rotorcraft and slow low-level traffic excluded like real STCA.
 - **Emergency detection** — squawk 7500 / 7600 / 7700 and ADS-B emergency flags surface as

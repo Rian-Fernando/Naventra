@@ -58,8 +58,23 @@ SEASONAL = ("sin_doy", "cos_doy")
 
 
 # --------------------------------------------------------------- validation ---
+# Helicopters by ICAO type (mirrors src/engine/wake.js HELI_TYPES). Until Nov 2026
+# the engine only knew one by its emitter category, which the feed often leaves
+# out: a Bell 407 shuttling into JFK from Manhattan was locked and graded as an
+# arrival on "13R" dozens of times. Rotorcraft use pads, not the runway flow.
+ROTORCRAFT = {
+    "R22", "R44", "R66", "B06", "B06T", "B105", "B212", "B222", "B230", "B407", "B412",
+    "B427", "B429", "B430", "B505", "B525", "BK17", "EC20", "EC25", "EC30", "EC35",
+    "EC45", "EC55", "EC75", "H160", "H175", "AS50", "AS55", "AS65", "AS32", "A109",
+    "A119", "A139", "A149", "A169", "A189", "S61", "S64", "S76", "S92", "H47", "H53",
+    "H60", "UH1", "H500", "MD52", "MD60", "EXPL", "H269", "EN28", "EN48",
+}
+
+
 def validate_core(r):
     """Checks every training row must pass. Returns the reject reason or None."""
+    if (r.get("type") or "") in ROTORCRAFT:
+        return "rotorcraft"          # a helicopter, not a runway arrival
     o = r.get("octant")
     if o is None or not (0 <= o <= 7):
         return "octant"              # no usable approach direction

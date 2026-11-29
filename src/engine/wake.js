@@ -46,6 +46,23 @@ export function wakeCat(type, adsbCategory) {
 
 export const WAKE_LABEL = { J: 'SUPER', H: 'HEAVY', M: 'MEDIUM', L: 'LIGHT' };
 
+// Rotorcraft by ICAO type designator. The feed's emitter category (A7) is often
+// missing: a Bell 407 shuttling between Manhattan and JFK several times a day
+// arrived without one, was sequenced as a JFK arrival and graded on runway 13R
+// (173 such "landings" from 20 Oct to 28 Nov 2026, every one a miss). Helicopters
+// use pads and ramps, not the runway flow — they are never sequenced or graded.
+export const HELI_TYPES = new Set([
+  'R22', 'R44', 'R66', 'B06', 'B06T', 'B105', 'B212', 'B222', 'B230', 'B407', 'B412',
+  'B427', 'B429', 'B430', 'B505', 'B525', 'BK17', 'EC20', 'EC25', 'EC30', 'EC35',
+  'EC45', 'EC55', 'EC75', 'H160', 'H175', 'AS50', 'AS55', 'AS65', 'AS32', 'A109',
+  'A119', 'A139', 'A149', 'A169', 'A189', 'S61', 'S64', 'S76', 'S92', 'H47', 'H53',
+  'H60', 'UH1', 'H500', 'MD52', 'MD60', 'EXPL', 'H269', 'EN28', 'EN48',
+]);
+
+export function isRotorcraft(type, adsbCategory) {
+  return adsbCategory === 'A7' || (!!type && HELI_TYPES.has(type));
+}
+
 // Required in-trail spacing on final (nm), by (leader → follower) category, from
 // the ICAO distance-based wake minima, floored at the 3 nm terminal radar
 // minimum where wake adds nothing. This is what the sequence must achieve.

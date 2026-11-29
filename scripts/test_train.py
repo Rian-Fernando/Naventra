@@ -31,6 +31,7 @@ check("reject negative agl", not validate({**CLEAN, "agl_ft": -500})[0])
 check("reject absurd altitude", not validate({**CLEAN, "alt_ft": 70000})[0])
 check("reject slow groundspeed", not validate({**CLEAN, "gs_kt": 10})[0])
 check("reject fast groundspeed", not validate({**CLEAN, "gs_kt": 500})[0])
+check("reject a helicopter (by type)", validate({**CLEAN, "type": "B407"}) == (False, "rotorcraft"))
 check("accept a clean row", validate(CLEAN)[0])
 check("reason given on reject", validate({**CLEAN, "gs_kt": 10})[1] == "groundspeed")
 

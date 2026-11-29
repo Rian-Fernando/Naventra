@@ -244,7 +244,51 @@ one runway's final inside 8 nm (within 12° and close to its centre line) keeps 
 is in `/api/health` (`par`), and training rows record the geometric pick (`rwy_geo`), which
 call was used (`rwy_by`) and the track at lock (`trk`).
 
-## 9. Safeguards summary
+## 9. Which way it lands — when the airport lands two ways at once
+
+With the parallels handled, most of the remaining JFK misses were the wrong landing
+*direction* (5.1% of graded landings from 20 Nov). Two causes:
+
+- **Helicopters graded as arrivals.** The engine knew a helicopter only by its ADS-B
+  emitter category, which the feed often leaves out. A Bell 407 shuttling between
+  Manhattan and JFK several times a day was sequenced and graded as an arrival on "13R"
+  (173 such grades from 20 Oct to 28 Nov, every one a miss). Rotorcraft are now also known by
+  ICAO type (`src/engine/wake.js`, mirrored in the trainer), never sequenced or graded, and
+  their rows are left out of training.
+- **Two directions in use.** JFK often lands 13L and 22L together: flights from the south
+  and south-west fly the curving Canarsie approach to 13L, which only lines up with the
+  runway a mile or two out; flights from the north-east land 22L. The geometric pick fails
+  twice there: a flight 15 nm south-west of the field sits close to 22L's centre line continued
+  out past the far end of the runway, and 13L only counts as in use once someone is lined up
+  with it. With 13L and 22L both landed on in the previous 20 minutes, the engine was right
+  43% of the time and 13L was missing from its arrival runways at 38% of those locks — yet
+  99% of the flights south or south-west of the field landed on 13L.
+
+`src/engine/directions.js` reads the directions in use off the trackers' touchdown logs
+(any direction — runway ends within 6° of each other — with a landing in the last 20
+minutes), and for each one learns, per part of the sky at lock (30° of bearing × 4 nm ×
+1,500 ft, the learned airspace's grid), how often flights there landed that way while it
+was in use: counts halving past 300 per region, smoothed toward the direction's overall
+rate (2 pseudo-flights). A flight goes the way with the highest rate among the directions
+in use and its geometric one; in a new direction it takes the runway that has had the most
+landings lately, and the parallel chooser (section 8) then picks between that direction's
+parallels. A flight established on its runway's final inside 8 nm is left alone.
+
+Replayed in time order over 20 Oct – 28 Nov (helicopters left out; each call made only
+from landings already seen): the landing direction was right 99.3% of the time instead of
+94.9%; on the 8.7% of locks where two directions were in use, 96.5% instead of 47%. With
+the parallel chooser, arrival-runway calls went from 79.9% (geometry) and 87.7%
+(parallels alone) to 91.9%.
+
+The same safeguards as the parallel chooser: seeded from that replay
+(`worker/data/runway-seed.json`, `scripts/seed-runways.mjs`) without its score; every lock
+with a real choice records the learned direction and the geometric one, and the learned
+one is used only after 30 such live calls and while it is ahead. `/api/health` reports it
+(`dir`), the model carries the recent touchdowns (`flow`) so a browser knows what is in
+use, and training rows say which learned calls were in charge (`rwy_by`: `geometry`,
+`direction`, `parallel` or `direction+parallel`).
+
+## 10. Safeguards summary
 
 - Self-tests (`scripts/test_train.py`) run before every training in CI.
 - Strict row validation; only clean, sufficient rows train the model — and only landings
@@ -257,5 +301,9 @@ call was used (`rwy_by`) and the track at lock (`trk`).
   never stops following them.
 - The parallel-runway chooser only overrides the geometric pick in a direction while it
   is ahead of it on live landings, and never for a flight established on a final.
+- The landing-direction chooser only acts while it is ahead of geometry on live calls
+  where two directions were in use, and never for a flight established on a final.
+- Helicopters (known by type as well as emitter category) are never graded or trained on.
 
-The model is **not** in the live control loop yet — by design, pending seasonal coverage.
+The trained runway model (section 1) is **not** in the live control loop yet — by design, pending
+seasonal coverage; the learned choosers in sections 6–9 are, each behind its own live gate.

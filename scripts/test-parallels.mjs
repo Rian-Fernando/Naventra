@@ -25,7 +25,7 @@ const atc = await import('../src/engine/atc.js');
 const { thresholds } = await import('../src/engine/departures.js');
 const P = await import('../src/engine/parallels.js');
 const { tickAirport } = await import('../worker/src/tracker.js');
-const SEED = (await import('../worker/data/parallel-seed.json')).default;
+const SEED = (await import('../worker/data/runway-seed.json')).default;
 
 let failures = 0;
 const check = (name, cond, detail = '') => {
@@ -139,7 +139,7 @@ function taught() {
   const seeded = P.seedPar({ v: P.PAR_VERSION, g: par.g });
   check('seed: history copied, live score starts again', seeded.g['31L|31R'].score.join() === '0,0,0' && seeded.g['31L|31R'].base[1] === gm.base[1] && seeded.g['31L|31R'] !== gm);
   check('seed from another version: start empty', Object.keys(P.seedPar({ v: P.PAR_VERSION + 1, g: par.g }).g).length === 0);
-  check('the bundled seed is JFK history at this version', SEED.v === P.PAR_VERSION && Object.keys(SEED.hubs.KJFK.g).length === 4 && SEED.hubs.KJFK.rows > 1000);
+  check('the bundled seed is JFK history at this version', SEED.hubs.KJFK.par.v === P.PAR_VERSION && Object.keys(SEED.hubs.KJFK.par.g).length === 4 && SEED.hubs.KJFK.rows > 1000);
 }
 
 // ----------------------------------------------------------- engine wiring ---
@@ -232,10 +232,12 @@ class MockD1 {
     out = await tick([{ id: 'w1', callsign: 'DAL455', lat: p.lat, lon: p.lon, altFt: 0, gs: 40, track: r.hdg, vs: 0, onGround: true }]);
     check('worker: landing graded', out.graded >= 1, JSON.stringify({ graded: out.graded }));
     const m = JSON.parse(db.model.get('KJFK').rwy_json).par;
-    check('worker: the model was seeded from history and kept learning', m?.v === P.PAR_VERSION && Math.round(m.g['31L|31R'].base[1]) > Math.round(SEED.hubs.KJFK.g['31L|31R'].base[1]), JSON.stringify(m?.g['31L|31R'].base));
+    check('worker: the model was seeded from history and kept learning', m?.v === P.PAR_VERSION && Math.round(m.g['31L|31R'].base[1]) > Math.round(SEED.hubs.KJFK.par.g['31L|31R'].base[1]), JSON.stringify(m?.g['31L|31R'].base));
     check('worker: its live score counts the landing', m.g['31L|31R'].score[0] >= 1, JSON.stringify(m.g['31L|31R'].score));
     const f = JSON.parse(db.samples.find((s) => s[3] === 'DAL455')[7]);
     check('worker: the training row records the geometric pick and which call was used', f.rwy_geo === '31R' && f.rwy_by === 'geometry' && typeof f.trk === 'number', JSON.stringify({ rwy_geo: f.rwy_geo, rwy_by: f.rwy_by, trk: f.trk }));
+    const flow = JSON.parse(db.model.get('KJFK').rwy_json).flow;
+    check('worker: the recent touchdowns go out with the model', Array.isArray(flow) && flow.length === 2 && flow.every(([rwy, ts]) => rwy === '31R' && ts <= clock), JSON.stringify(flow));
   } finally {
     globalThis.fetch = realFetch;
   }

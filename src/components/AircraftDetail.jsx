@@ -68,6 +68,17 @@ export default function AircraftDetail({ aircraft, airport, onClose }) {
         : `On the ground at ${ofName}.`)
     : lo ? `Probably ${loAp ? apName(loAp) : 'another airport\'s'} traffic — ${Math.round((1 - lo.pHere) * 100)}% of the ${lo.n} flights followed in from this part of the sky landed elsewhere. Left out of ${airport.iata}'s sequence.`
       : null;
+  // Which way it lands, when the airport is landing more than one way and the
+  // learned direction chooser (engine/directions.js) made the call.
+  const dc = !of && !lo && a.dirCall?.on && a.dirCall.choice && a.dirCall.rate != null ? a.dirCall : null;
+  const dirName = (key) => key.split('|')[0].replace(/[LRC]$/, '');
+  const inUse = dc ? dc.cands.map(dirName) : [];
+  const inUseText = inUse.length < 3 ? inUse.join(' and ') : `${inUse.slice(0, -1).join(', ')} and ${inUse.at(-1)}`;
+  const dirLine = dc
+    ? `Landing ${a.runway}: ${airport.iata} is landing on ${inUseText} — ${dc.n >= 10
+      ? `${dc.rate}% of the ${dc.n.toLocaleString('en-US')} flights seen here while ${dirName(dc.pick)} was in use landed that way.`
+      : 'learned from where flights around here have landed.'}`
+    : null;
   // Which parallel runway, when the learned chooser (engine/parallels.js) made
   // the call: how likely, from what, and on how much history.
   const pa = !of && !lo && a.par?.on && !a.par.est && a.par.prob != null && a.runway === a.par.pick ? a.par : null;
@@ -86,7 +97,7 @@ export default function AircraftDetail({ aircraft, airport, onClose }) {
     a.wake ? ['Wake category', WAKE_LABEL[a.wake]] : null,
     a.reqSpacingNm ? ['Wake spacing', `${a.reqSpacingNm} nm behind ${a.leaderCs}${a.inTrailNm != null ? ` (${a.inTrailNm.toFixed(1)} now)` : ''}`] : null,
     a.seq != null ? ['Landing seq', `#${a.seq}`] : null,
-    a.runway ? ['Runway', pa ? `${a.runway} · learned` : a.runway] : null,
+    a.runway ? ['Runway', pa || dc ? `${a.runway} · learned` : a.runway] : null,
     a.gate ? ['Proposed stand', `${a.gate} (engine)`] : null,
     a.etaMin != null && a.phase !== 'DEPARTURE' && !of && !lo ? ['ETA field', fmtDur(a.etaMin)] : null,
     ete ? ['ETE to dest', ete] : null,
@@ -123,6 +134,9 @@ export default function AircraftDetail({ aircraft, airport, onClose }) {
       )}
       {ofLine && (
         <div className="sel-route sel-route-none"><Plane size={11} /> {ofLine}</div>
+      )}
+      {dirLine && (
+        <div className="sel-route sel-route-none"><PlaneLanding size={11} /> {dirLine}</div>
       )}
       {parLine && (
         <div className="sel-route sel-route-none"><PlaneLanding size={11} /> {parLine}</div>

@@ -10,7 +10,8 @@ import { etaCorrectionSec, ETA_OUTLIER_MS } from '../../src/engine/etaModel.js';
 import { observeDepartures, flowWeights, makeDeparturePlanner, learnDeparture, emptyDepModel } from '../../src/engine/departures.js';
 import { emptyOwn, ownEnabled, regionOfFeatures, learnOwn } from '../../src/engine/ownership.js';
 import { PAR_VERSION, seedPar, parRecord, learnPar, parSummary } from '../../src/engine/parallels.js';
-import PAR_SEED from '../data/parallel-seed.json';
+import { DIR_VERSION, seedDir, dirRecord, learnDir, dirSummary } from '../../src/engine/directions.js';
+import RUNWAY_SEED from '../data/runway-seed.json';
 import { trainedModel } from './modelSource.js';
 import {
   loadModel, priorFromModel, recordLandingIntoModel, etaBiasSec,
@@ -225,12 +226,16 @@ export async function tickAirport(env, icao) {
   // part of the sky really came down, and whether leaving them out has earned
   // its switch.
   const own = model.rwy.own || (model.rwy.own = emptyOwn());
-  // Which parallel runway (src/engine/parallels.js): learned from this
-  // airport's graded landings, starting from the history replayed into
-  // worker/data/parallel-seed.json (its live score starts again from zero).
-  if (model.rwy.par?.v !== PAR_VERSION) model.rwy.par = seedPar(PAR_SEED.hubs?.[icao]);
+  // Which way, and which parallel (src/engine/directions.js, parallels.js):
+  // learned from this airport's graded landings, starting from the history
+  // replayed into worker/data/runway-seed.json (their live scores start again
+  // from zero). The directions in use are read off the recent touchdowns.
+  const seed = RUNWAY_SEED.hubs?.[icao];
+  if (model.rwy.par?.v !== PAR_VERSION) model.rwy.par = seedPar(seed?.par);
+  if (model.rwy.dir?.v !== DIR_VERSION) model.rwy.dir = seedDir(seed?.dir);
   const par = model.rwy.par;
-  const engineOpts = { own, ownOn: ownEnabled(own), par };
+  const dir = model.rwy.dir;
+  const engineOpts = { own, ownOn: ownEnabled(own), par, dir, recent: landLog, now };
   let ownDirty = false;
   const live = tracks.filter((t) => t.altFt == null || t.altFt < 60000);
   // Two passes: wind base config, then re-allocate to the configuration read
@@ -327,6 +332,7 @@ export async function tickAirport(env, icao) {
   const finalize = ({ o, seenTs, actualRunway, landedTs }) => {
     recentlyLanded.set(`${icao}:${o.id}`, now);
     learnOwn(own, regionsOf(o), 'here', !!o.ownEx); ownDirty = true;
+    if (o.dirc && actualRunway) learnDir(dir, airport, o.dirc, actualRunway);
     if (o.par && actualRunway) learnPar(par, o.par, actualRunway);
     if (o.sample) {
       recordLandingIntoModel(model, o.lockOct, actualRunway, (landedTs - o.rawEtaTs) / 1000);
@@ -394,7 +400,8 @@ export async function tickAirport(env, icao) {
         const features = lockFeatures(ac, airport, {
           wx, rwys, arrEnds, depEnds, inbound: inboundCount, sector: sectorCount,
           arrRate1h: arrRate, predRunway: rwy, predEtaTs: rawEtaTs,
-          geoRunway: ac.par?.eng ?? rwy, rwyBy: ac.par?.on ? 'learned' : 'geometry',
+          geoRunway: ac.dirCall?.engEnd ?? ac.par?.eng ?? rwy,
+          rwyBy: [ac.dirCall?.on && 'direction', ac.par?.on && 'parallel'].filter(Boolean).join('+') || 'geometry',
         });
         // Graded ETA = raw + trained-model correction (adopted airports), else the
         // online bias. rawEtaTs is kept for training so the model always learns
@@ -408,6 +415,7 @@ export async function tickAirport(env, icao) {
           lastSeen: now, sample: null, features,
           regs: ac.ownRegion ? [ac.ownRegion] : [],
           ...(ac.ownHint ? { ownEx: 1 } : {}),
+          ...(ac.dirCall ? { dirc: dirRecord(ac.dirCall) } : {}),
           ...(ac.par ? { par: parRecord(ac.par) } : {}),
         };
         open.set(ac.id, rec);
@@ -500,7 +508,12 @@ export async function tickAirport(env, icao) {
   // The model only changes when a landing was graded or a lock's outcome taught
   // the learned airspace something this tick, so don't rewrite it every idle
   // minute (that was ~1 write/min/hub of pure churn).
-  if (graded > 0 || ownDirty) stmts.push(saveModelStmt(env.DB, model));
+  if (graded > 0 || ownDirty) {
+    // The recent touchdowns go out with the model, so a browser knows which
+    // directions are in use without having watched them itself.
+    model.rwy.flow = landLog.map((l) => [l.rwy, l.ts]);
+    stmts.push(saveModelStmt(env.DB, model));
+  }
   if (cfgDirty) stmts.push(saveConfigStmt(env.DB, icao, cfg));
 
   if (stmts.length) await env.DB.batch(stmts);
@@ -514,5 +527,7 @@ export async function tickAirport(env, icao) {
     own: { on: engineOpts.ownOn, regions: Object.keys(own.cells).length, here: Math.round(own.gate.here), hereEx: Math.round(own.gate.hereEx), away: Math.round(own.gate.away), awayEx: Math.round(own.gate.awayEx) },
     // Parallel runways, per direction: in charge or not, history, live score.
     par: parSummary(par),
+    // Landing direction when more than one is in use: the same.
+    dir: dirSummary(dir),
   };
 }

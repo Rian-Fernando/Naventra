@@ -6,6 +6,35 @@ All notable changes to Naventra are documented here. The format is based on
 
 ## [Unreleased]
 
+### Landing direction: 13L or 22L?
+- After the parallel fix, most remaining JFK runway misses were the wrong landing
+  direction, and most of those came from JFK landing two ways at once: 13L (the curving
+  Canarsie approach, flown by traffic from the south and south-west) and 22L (traffic
+  from the north-east). Geometry was right 43% of the time in those periods: a flight
+  15 nm south-west of the field sits near 22L's centre line extended past the runway, and
+  13L only counted as in use once someone was lined up with it.
+- New `src/engine/directions.js`: the directions in use are read off the last 20
+  minutes of touchdowns, and for each part of the sky the tracker learns which way
+  flights there landed while each direction was in use (99% of those south-west of the
+  field landed 13L). The parallel chooser then picks within that direction.
+- Same safeguards: seeded from the replayed history (`worker/data/runway-seed.json`,
+  regenerated with `scripts/seed-runways.mjs`, replacing `parallel-seed.json`), in charge
+  only while ahead of geometry after 30 live calls with a real choice (`/api/health` →
+  `dir`), never for a flight established on a final. The model now carries the recent
+  touchdowns (`flow`) so the browser console knows what is in use. Training rows' `rwy_by`
+  says which learned calls were in charge.
+- Replayed in time order over 20 Oct – 28 Nov: landing direction 94.9% → 99.3%; arrival
+  runway 79.9% (geometry) → 87.7% (parallels) → 91.9% (both).
+- The aircraft card explains the call ("Landing 13L: JFK is landing on 13 and 22 — 98% of
+  the 40 flights seen here while 13 was in use landed that way").
+
+### Helicopters are not arrivals
+- A Bell 407 shuttling between Manhattan and JFK arrived without an ADS-B emitter
+  category, so it was sequenced as an arrival and graded on "13R" — 173 times from 20 Oct
+  to 28 Nov, every one a miss. Rotorcraft are now also known by ICAO type
+  (`isRotorcraft` in `src/engine/wake.js`): never sequenced, given a runway or graded, and
+  the trainer leaves their rows out (`rotorcraft` reject reason).
+
 ### Parallel runways: 31L or 31R?
 - Most of JFK's arrival-runway misses were the wrong one of two parallels (31L/31R,
   04L/04R, 22L/22R). At lock, 12–16 nm out, the engine took the nearer extended

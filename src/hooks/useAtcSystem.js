@@ -76,6 +76,8 @@ export function useAtcSystem() {
     depModel: null,  // the 24/7 tracker's learned departure experts (tracked hubs)
     own: null,       // the 24/7 tracker's learned airspace (engine/ownership.js)
     par: null,       // the 24/7 tracker's parallel-runway chooser (engine/parallels.js)
+    dir: null,       // …its landing-direction chooser (engine/directions.js)
+    flow: [],        // …and its recent touchdowns [[runway, ts]] (which directions are in use)
   });
 
   const pushEvents = useCallback((evDecisions, evComms) => {
@@ -100,7 +102,10 @@ export function useAtcSystem() {
       else r.seenOther.delete(id);
     }
     const departedHome = (id) => now - (r.seenDep.get(id) ?? -Infinity) < 45 * 60000;
-    const engineOpts = { otherMemory, departedHome, own: r.own, ownOn: ownEnabled(r.own), par: r.par };
+    // Directions in use: the tracker's recent touchdowns plus the ones this
+    // console has watched itself.
+    const recent = [...r.flow, ...(r.tracker?.log || [])];
+    const engineOpts = { otherMemory, departedHome, own: r.own, ownOn: ownEnabled(r.own), par: r.par, dir: r.dir, recent, now };
     // Two passes: allocate from wind, read the config off aircraft actually on
     // final, then re-allocate to that observed configuration and re-annotate.
     const baseRwys = allocateRunways(ap, r.weather);
@@ -212,6 +217,8 @@ export function useAtcSystem() {
     r.depModel = null;
     r.own = null;
     r.par = null;
+    r.dir = null;
+    r.flow = [];
     r.seenDep = new Map();
     r.seenOther = new Map();
     setAircraft([]);
@@ -250,6 +257,8 @@ export function useAtcSystem() {
       if (hub?.rwy?.dep) r.depModel = hub.rwy.dep;
       if (hub?.rwy?.own?.cells) r.own = hub.rwy.own;
       if (hub?.rwy?.par?.g) r.par = hub.rwy.par;
+      if (hub?.rwy?.dir?.c) r.dir = hub.rwy.dir;
+      if (Array.isArray(hub?.rwy?.flow)) r.flow = hub.rwy.flow.filter((f) => Array.isArray(f) && f.length === 2);
       // Seed the departure flow with the tracker's recent climb-outs so a fresh
       // console knows the departure runways before it has seen a takeoff itself.
       if (Array.isArray(hub?.depFlow)) {
