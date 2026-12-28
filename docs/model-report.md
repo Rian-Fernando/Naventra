@@ -1,16 +1,16 @@
 # Model training report
 
-Generated 2026-12-21T16:59:51Z from the always-on tracker's full history: **161,744** graded landings over **158 days** (2026-07 → 2026-12, 9 pages). **102,020** passed the runway-model checks and **102,493** the ETA-model checks. **58,785** rows have no touchdown confirmed at the airport — mostly landings at a neighbouring airport (Newark, LaGuardia, Teterboro…) that the tracker counted as its own until Nov 2026; they are not learned from.
+Generated 2026-12-28T17:58:23Z from the always-on tracker's full history: **165,696** graded landings over **165 days** (2026-07 → 2026-12, 9 pages). **105,801** passed the runway-model checks and **106,438** the ETA-model checks. **58,785** rows have no touchdown confirmed at the airport — mostly landings at a neighbouring airport (Newark, LaGuardia, Teterboro…) that the tracker counted as its own until Nov 2026; they are not learned from.
 
-Seasons in the data: summer 2026 (54,670), autumn 2026 (94,817), winter 2027 (12,257). Day-of-year features stay **off** until the data spans 330 days (about June 2027): a seasonal pattern learned from part of a year would be a guess. Until then the model adapts through recency weighting and the weather inputs that drive seasonal change.
+Seasons in the data: summer 2026 (54,670), autumn 2026 (94,817), winter 2027 (16,209). Day-of-year features stay **off** until the data spans 330 days (about June 2027): a seasonal pattern learned from part of a year would be a guess. Until then the model adapts through recency weighting and the weather inputs that drive seasonal change.
 
 ### Data quality — rows rejected (never learned from)
 | reason | runway model | ETA model |
 |---|--:|--:|
-| no_runway | 59,470 | 0 |
+| no_runway | 59,641 | 0 |
 | landed_elsewhere | 0 | 57,960 |
 | rotorcraft | 252 | 1,051 |
-| eta_outlier | 0 | 208 |
+| eta_outlier | 0 | 215 |
 | agl_negative | 1 | 18 |
 | groundspeed | 1 | 13 |
 | altitude | 0 | 1 |
@@ -24,10 +24,10 @@ Every comparison below is on the **most recent 21 days**, trained only on what c
 | Airport | clean rows | runways | half-life | engine (recent) | model (recent) | model (random) | z | adopt |
 |---|--:|--:|--:|--:|--:|--:|--:|:--:|
 | EGLL | 26,571 | 4 | none | 92.7% | 63.0% | 73.6% | -41.0 | — |
-| KJFK | 43,366 | 8 | 14 d | 92.2% | 77.6% | 78.6% | -37.6 | — |
+| KJFK | 47,147 | 8 | 30 d | 92.3% | 76.6% | 78.7% | -38.9 | — |
 | KLAX | 32,083 | 8 | 30 d | 86.7% | 79.2% | 76.1% | -13.6 | — |
 
-**Pooled, last 21 days:** engine 90.7% vs model 74.4% over 26,684 test rows.
+**Pooled, last 21 days:** engine 90.7% vs model 74.0% over 26,416 test rows.
 
 **Adopt (model beats engine by ≥3.0 pts on the recent window, paired z ≥ 1.64):** none — the expert engine wins everywhere.
 
@@ -35,15 +35,15 @@ The engine reads which runways live traffic is actually using (observed-config i
 
 ## Touchdown ETA model
 
-The engine's straight-line ETA is systematically early (flights hold, get vectored, fly into headwind). This learns the ETA error in seconds from lock-time features and adds it. *raw* = the straight-line ETA with no correction; *graded* = what the scorecard actually graded at the time; *online* = the tracker's online bias as it runs now (each error clipped to ±120 s, α 0.1), replayed over the same landings — the baseline a model must beat; *model* = raw + this correction (fitted on the same clipped errors). ok% = within ±2.5 min, the scorecard window. Only touchdowns confirmed at the airport itself train it — a Newark landing's timing says nothing about JFK's. 208 rows with |error| > 30 min (go-arounds / diversions / stale locks) were excluded as bad ETA labels.
+The engine's straight-line ETA is systematically early (flights hold, get vectored, fly into headwind). This learns the ETA error in seconds from lock-time features and adds it. *raw* = the straight-line ETA with no correction; *graded* = what the scorecard actually graded at the time; *online* = the tracker's online bias as it runs now (each error clipped to ±120 s, α 0.1), replayed over the same landings — the baseline a model must beat; *model* = raw + this correction (fitted on the same clipped errors). ok% = within ±2.5 min, the scorecard window. Only touchdowns confirmed at the airport itself train it — a Newark landing's timing says nothing about JFK's. 215 rows with |error| > 30 min (go-arounds / diversions / stale locks) were excluded as bad ETA labels.
 
 | Airport | rows | half-life | raw MAE | model MAE | raw ok% | graded ok% | online ok% | model ok% | z | adopt |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|:--:|
 | EGLL | 26,536 | none | 180s | 126s | 71.5% | 73.3% | 73.1% | 73.5% | +4.6 | — |
-| KJFK | 43,954 | none | 103s | 78s | 81.5% | 87.5% | 85.9% | 87.6% | +13.9 | — |
+| KJFK | 47,899 | none | 120s | 87s | 78.4% | 84.2% | 83.3% | 84.7% | +11.8 | — |
 | KLAX | 32,003 | none | 91s | 52s | 90.5% | 90.7% | 90.8% | 90.8% | -0.3 | — |
 
-**Pooled ETA within ±2.5 min, last 21 days:** raw 81.7% · online bias 84.2% · model 85.1% (+0.9 pts vs the online bias).
+**Pooled ETA within ±2.5 min, last 21 days:** raw 80.3% · online bias 83.0% · model 83.8% (+0.7 pts vs the online bias).
 
 **Adopt (model beats the online bias by ≥2 pts, paired z ≥ 1.64):** none — the online bias stays in charge.
 
@@ -70,9 +70,9 @@ Month by month, per airport (UTC months): live engine runway accuracy, live ETA 
 | 2026-09 | 263 | 87.8% | 39.6% | 86 s | 4.9% | 9.8 kt | 04R (46%) |
 | 2026-10 | 5,354 | 73.2% | 84.2% | 105 s | 0.1% | 7.7 kt | 31R (47%) |
 | 2026-11 | 16,522 | 82.0% | 80.8% | 77 s | 3.5% | 10.6 kt | 31R (35%) |
-| 2026-12 | 12,257 | 92.3% | 87.3% | 43 s | 6.1% | 10.4 kt | 31R (34%) |
+| 2026-12 | 16,209 | 92.4% | 85.4% | 45 s | 8.0% | 11.0 kt | 22L (33%) |
 
-Last 30 days vs the 30 before: runway accuracy 78.4% → 89.6%; ETA hits 79.0% → 88.5%; median ETA error 101 s → 40 s. **Shift flagged in runway accuracy, ETA hit rate, ETA bias** — the recency weighting and the recent-window adoption test are what keep the model honest through it.
+Last 30 days vs the 30 before: runway accuracy 80.4% → 92.1%; ETA hits 80.5% → 86.0%; median ETA error 83 s → 45 s. **Shift flagged in runway accuracy, ETA hit rate** — the recency weighting and the recent-window adoption test are what keep the model honest through it.
 
 ### KLAX
 
